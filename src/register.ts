@@ -77,8 +77,10 @@ const nonEmpty = (v: unknown): string | undefined =>
 // registration declares `outward`: the host holds each call of it during an
 // agent run for the person's recorded decision. It takes free text and no
 // stored item, so it names no subject. A declaration only adds a hold; it never
-// authorizes a call. A host that does not read the field ignores it. Spread
-// from a constant so an SDK config type without the field still accepts it.
+// authorizes a call. A host that does not read the field ignores it. Kept in
+// one constant so an SDK config type without the field still accepts it. The
+// registration below names `outward: SOCIAL_MEDIA_PUBLISH_OUTWARD.outward`,
+// because the host's authz inventory refuses a spread in that registration.
 const SOCIAL_MEDIA_PUBLISH_OUTWARD = { outward: {} };
 
 export function register(ctx: ExtensionHostContext): void {
@@ -115,7 +117,9 @@ export function register(ctx: ExtensionHostContext): void {
       "over the social-post capability — works with LinkedIn today and any future " +
       "provider (Twitter/X, Threads, etc.) the operator registers.",
     inputSchema: socialMediaPublishInputSchema,
-    ...SOCIAL_MEDIA_PUBLISH_OUTWARD,
+    // Written as a named property, not a spread: the host's authz inventory
+    // reads a registration's object literal and refuses a spread in it.
+    outward: SOCIAL_MEDIA_PUBLISH_OUTWARD.outward,
     handler: async (rawInput) => {
       const input = socialMediaPublishInputSchema.parse(rawInput);
       const actor = await ctx.authSession.getActor();
