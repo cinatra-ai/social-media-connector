@@ -52,8 +52,11 @@ export interface SocialMediaSystemDeps {
 // the deps slot configured at boot (instrumentation compilation) must be visible
 // to the route/RSC compilation that calls the facade. Anchor on a
 // namespaced+versioned `Symbol.for(...)` key (matches email's EMAIL_SYSTEM_DEPS_KEY).
+// The version moves with the shape of `SocialMediaSystemDeps`: v2 asks for the
+// chosen provider, v1 asked for a connector id. Two builds of this package in
+// one process then keep their own slot.
 const SOCIAL_MEDIA_SYSTEM_DEPS_KEY = Symbol.for(
-  "@cinatra-ai/social-media-connector:deps/v1",
+  "@cinatra-ai/social-media-connector:deps/v2",
 );
 type DepsHolder = { [k: symbol]: SocialMediaSystemDeps | null | undefined };
 const _depsHolder = globalThis as unknown as DepsHolder;

@@ -208,3 +208,25 @@ describe("a call that names a connector uses that one", () => {
     expect(used).toEqual([`publish:${TWO}`]);
   });
 });
+
+describe("an older build of this package in the same process", () => {
+  const OLD_SLOT = Symbol.for("@cinatra-ai/social-media-connector:deps/v1");
+  const slots = globalThis as unknown as Record<symbol, unknown>;
+
+  it("neither build reads the routing the other one stored", async () => {
+    const before = slots[OLD_SLOT];
+    const old = { resolveConnectorId: () => "old" };
+    try {
+      slots[OLD_SLOT] = old;
+      activate({ providers: [provider(ONE)] });
+      expect(slots[OLD_SLOT]).toBe(old);
+
+      // The older build starts again after this one.
+      slots[OLD_SLOT] = { ...old };
+      await publishSocialMediaPostThroughSystem(post);
+      expect(used).toEqual([`publish:${ONE}`]);
+    } finally {
+      slots[OLD_SLOT] = before;
+    }
+  });
+});
