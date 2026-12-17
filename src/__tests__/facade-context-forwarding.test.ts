@@ -58,10 +58,9 @@ describe("facade → provider context forwarding", () => {
   beforeEach(() => {
     calls = [];
     socialMediaConnectorRegistry._clearForTests();
-    socialMediaConnectorRegistry.register(stubConnector("stub", calls));
-    configureSocialMediaSystem({
-      resolveConnectorId: async (opts) => opts.explicitConnectorId ?? "stub",
-    });
+    const stub = stubConnector("stub", calls);
+    socialMediaConnectorRegistry.register(stub);
+    configureSocialMediaSystem({ resolveChosenConnector: () => stub });
   });
 
   it("publish forwards the full caller-resolved context (userId AND orgId) to provider.publish", async () => {
@@ -127,7 +126,10 @@ describe("social_media_publish MCP handler → provider (end-to-end in-package)"
     return {
       capabilities: {
         resolveProviders: (capability: string) =>
-          capability === "social-post" ? input.providers.map((impl) => ({ impl })) : [],
+          capability === "social-post"
+            ? input.providers.map((impl) => ({ packageName: "@example/social-provider", impl }))
+            : [],
+        resolveChosenProvider: () => ({ kind: "chosen", providerId: "@example/social-provider" }),
         registerProvider: (_capability: string, _provider: unknown) => {},
       },
       mcp: {

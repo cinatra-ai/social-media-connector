@@ -78,10 +78,9 @@ describe("register(ctx) registers social_media_publish as one plain tool object 
   // registered handler.
   const SPREAD_CONSTANT = { outward: {} };
   const description =
-    "Publish a single social-media post via the user's primary social-media " +
-    "connector (or an explicit connectorId override). Provider-agnostic wrapper " +
-    "over the social-post capability \u2014 works with LinkedIn today and any future " +
-    "provider (Twitter/X, Threads, etc.) the operator registers.";
+    "Publish a single social-media post via the social-media provider chosen for " +
+    "this instance (or an explicit connectorId override). Provider-agnostic wrapper " +
+    "over the social-post capability \u2014 works with any provider the operator installs.";
   const inputSchema = z.object({
     accountId: z.string().min(1),
     destinationType: z.enum(["member", "organization"]),

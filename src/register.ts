@@ -1,12 +1,13 @@
 // The social-media-connector's `register(ctx)` server entry.
 //
 // Transport-registration cutover: this facade CONFIGURES ITSELF at activation — the host no longer
-// imports this package to call `configureSocialMediaSystem`. The routing chain
-// (explicit `connectorId` → first registered) lives entirely in-package, and
-// the provider source merges the registry with the live `social-post`
-// capability providers via the captured ctx (lazy on every read) — concrete
-// providers (linkedin today) register behind that capability from their own
-// serverEntry.
+// imports this package to call `configureSocialMediaSystem`. The routing rule
+// is: the connector the call names (`connectorId`), else the provider the host
+// has chosen for the `social-post` capability (the assigned one, else the only
+// one there is; `./chosen-provider`). The provider source merges the registry
+// with the live `social-post` capability providers via the captured ctx (lazy
+// on every read) — concrete providers register behind that capability from
+// their own serverEntry.
 //
 // It also registers the `social_media_publish` MCP primitive through the host
 // `ctx` ports: `ctx.mcp.registerTool` registers the tool, `ctx.authSession`
@@ -16,51 +17,11 @@ import "server-only";
 import { z } from "zod";
 import type { ExtensionHostContext } from "@cinatra-ai/sdk-extensions";
 import { configureSocialMediaSystem, publishSocialMediaPostThroughSystem } from "./facade";
-import type { SocialMediaConnector } from "./contract";
-import { socialMediaConnectorRegistry } from "./registry";
-
-// Structural guard: a capability impl is `unknown` by contract — validate the
-// SocialMediaConnector shape before the registry trusts it.
-function isSocialMediaConnector(impl: unknown): impl is SocialMediaConnector {
-  if (typeof impl !== "object" || impl === null) return false;
-  const candidate = impl as {
-    definition?: { connectorId?: unknown; name?: unknown };
-    publish?: unknown;
-    getStatus?: unknown;
-  };
-  return (
-    typeof candidate.definition?.connectorId === "string" &&
-    typeof candidate.definition?.name === "string" &&
-    typeof candidate.publish === "function" &&
-    // getStatus is REQUIRED by the contract and called unconditionally by the
-    // facade's status read (getSocialMediaConnectorStatusThroughSystem) — a
-    // provider without it must never pass the guard.
-    typeof candidate.getStatus === "function"
-  );
-}
-
-/**
- * Routing chain — explicit `connectorId` → first registered. Intentionally
- * simple; richer routing (per-org default, per-user override) can be added via
- * the same `SocialMediaSystemDeps` injection point.
- */
-async function resolveConnectorId(opts: {
-  explicitConnectorId?: string;
-  userId?: string;
-  orgId?: string;
-}): Promise<string> {
-  if (opts.explicitConnectorId) {
-    return opts.explicitConnectorId;
-  }
-  const first = socialMediaConnectorRegistry.listAll()[0];
-  if (!first) {
-    throw new Error(
-      "No social-media connector is registered. A provider extension registers one " +
-        "behind the `social-post` capability from its serverEntry.",
-    );
-  }
-  return first.definition.connectorId;
-}
+import {
+  SOCIAL_POST_CAPABILITY,
+  isSocialMediaConnector,
+  resolveChosenSocialMediaConnector,
+} from "./chosen-provider";
 
 const socialMediaPublishInputSchema = z.object({
   accountId: z.string().min(1),
@@ -85,12 +46,14 @@ const SOCIAL_MEDIA_PUBLISH_OUTWARD = { outward: {} };
 
 export function register(ctx: ExtensionHostContext): void {
   configureSocialMediaSystem({
-    resolveConnectorId,
+    // Asked of the host on every call, so a changed assignment takes effect
+    // without a restart.
+    resolveChosenConnector: () => resolveChosenSocialMediaConnector(ctx.capabilities),
     // Lazy capability-provider source: providers that registered behind the
     // `social-post` capability surface to both registry read paths.
     resolveConnectorProviders: () =>
       ctx.capabilities
-        .resolveProviders("social-post")
+        .resolveProviders(SOCIAL_POST_CAPABILITY)
         .map((p) => p.impl)
         .filter(isSocialMediaConnector),
   });
@@ -112,10 +75,9 @@ export function register(ctx: ExtensionHostContext): void {
   ctx.mcp.registerTool({
     name: "social_media_publish",
     description:
-      "Publish a single social-media post via the user's primary social-media " +
-      "connector (or an explicit connectorId override). Provider-agnostic wrapper " +
-      "over the social-post capability — works with LinkedIn today and any future " +
-      "provider (Twitter/X, Threads, etc.) the operator registers.",
+      "Publish a single social-media post via the social-media provider chosen for " +
+      "this instance (or an explicit connectorId override). Provider-agnostic wrapper " +
+      "over the social-post capability — works with any provider the operator installs.",
     inputSchema: socialMediaPublishInputSchema,
     // Written as a named property, not a spread: the host's authz inventory
     // reads a registration's object literal and refuses a spread in it.

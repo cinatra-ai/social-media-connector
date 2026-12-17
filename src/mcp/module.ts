@@ -36,7 +36,7 @@ const socialMediaPublishInputSchema = z.object({
   destinationType: z.enum(["member", "organization"]),
   destinationId: z.string().min(1),
   content: z.string().min(1),
-  /** Optional explicit provider override (e.g. "linkedin"). */
+  /** Optional explicit provider override: the provider's connector id. */
   connectorId: z.string().optional(),
 });
 
@@ -57,11 +57,10 @@ export function registerSocialMediaPrimitives(
     {
       title: "social_media_publish",
       description:
-        "Publish a single social-media post via the user's primary social-media " +
-        "connector (or an explicit connectorId override). Provider-agnostic " +
+        "Publish a single social-media post via the social-media provider chosen " +
+        "for this instance (or an explicit connectorId override). Provider-agnostic " +
         "wrapper around the @cinatra-ai/social-media-connector facade — works " +
-        "with LinkedIn today and any future provider (Twitter/X, Threads, etc.) " +
-        "the operator registers.",
+        "with any provider the operator installs.",
       inputSchema: socialMediaPublishInputSchema,
       ...SOCIAL_MEDIA_PUBLISH_OUTWARD,
     },
