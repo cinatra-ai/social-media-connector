@@ -7,14 +7,16 @@ import "server-only";
 // through:
 //
 //   caller → publishSocialMediaPostThroughSystem(post, opts)
-//     → resolve provider via routing chain
+//     → resolve provider (the named connector, else the chosen provider)
 //     → delegate to provider.publish(post, opts)
 //     → return receipt
 //
-// Mirrors the @cinatra-ai/email-connector facade. The routing chain today is
-// simple — explicit `connectorId` OR the first registered connector. Full
-// sender-identity routing (per-org default provider, per-user override) can
-// be added later via the same `SocialMediaSystemDeps` injection point.
+// The routing rule: the connector the call names (`connectorId`), else the
+// provider chosen for this instance (the assigned one, else the only one there
+// is). No provider is used because it registered first: with several providers
+// and no choice the call is refused with an error that tells the administrator
+// what to do. A connector registered directly (`registerSocialMediaConnector`)
+// is not a `social-post` provider of the host, so it is reached by its id only.
 // ---------------------------------------------------------------------------
 
 import type {
@@ -26,16 +28,14 @@ import type {
 import { socialMediaConnectorRegistry } from "./registry";
 
 /**
- * Host-side routing dependency. The facade is provider-neutral; host wires
- * the concrete impl at boot via `configureSocialMediaSystem`.
+ * Routing dependencies. The facade is provider-neutral; `register(ctx)` wires
+ * them at activation via `configureSocialMediaSystem`.
  */
 export interface SocialMediaSystemDeps {
-  /** Resolve which registered connector to use for this publish. */
-  resolveConnectorId: (opts: {
-    explicitConnectorId?: string;
-    userId?: string;
-    orgId?: string;
-  }) => Promise<string>;
+  /** The provider chosen for this instance, for a call that names no
+   *  connector. Throws an error that tells the administrator what to do when
+   *  there is none (see `./chosen-provider`). */
+  resolveChosenConnector: () => SocialMediaConnector;
 
   /**
    * OPTIONAL (transport-registration cutover): lazy source of connectors that self-registered behind the
@@ -52,8 +52,11 @@ export interface SocialMediaSystemDeps {
 // the deps slot configured at boot (instrumentation compilation) must be visible
 // to the route/RSC compilation that calls the facade. Anchor on a
 // namespaced+versioned `Symbol.for(...)` key (matches email's EMAIL_SYSTEM_DEPS_KEY).
+// The version moves with the shape of `SocialMediaSystemDeps`: v2 asks for the
+// chosen provider, v1 asked for a connector id. Two builds of this package in
+// one process then keep their own slot.
 const SOCIAL_MEDIA_SYSTEM_DEPS_KEY = Symbol.for(
-  "@cinatra-ai/social-media-connector:deps/v1",
+  "@cinatra-ai/social-media-connector:deps/v2",
 );
 type DepsHolder = { [k: symbol]: SocialMediaSystemDeps | null | undefined };
 const _depsHolder = globalThis as unknown as DepsHolder;
@@ -129,10 +132,16 @@ function getProvider(id: string): SocialMediaConnector {
   return connector;
 }
 
+/** The connector the call names, else the one chosen for this instance. */
+function resolveConnector(connectorId: string | undefined): SocialMediaConnector {
+  const deps = getDeps();
+  return connectorId ? getProvider(connectorId) : deps.resolveChosenConnector();
+}
+
 /**
  * Publish a post through the registered transport for the resolved connector.
  * Provider-agnostic — caller passes a generic `SocialMediaPost`; the facade
- * picks the connector via the routing chain + delegates.
+ * picks the connector by the routing rule above + delegates.
  */
 export async function publishSocialMediaPostThroughSystem(
   post: SocialMediaPost,
@@ -142,30 +151,18 @@ export async function publishSocialMediaPostThroughSystem(
     orgId?: string;
   },
 ): Promise<SocialMediaPublishReceipt> {
-  const deps = getDeps();
-  const connectorId = await deps.resolveConnectorId({
-    explicitConnectorId: opts?.connectorId,
-    userId: opts?.userId,
-    orgId: opts?.orgId,
-  });
-  const connector = getProvider(connectorId);
+  const connector = resolveConnector(opts?.connectorId);
   return connector.publish(post, toProviderCallContext(opts));
 }
 
 /**
- * Read connection status for a provider; honors the routing chain.
+ * Read connection status for a provider; honors the same routing rule.
  */
 export async function getSocialMediaConnectorStatusThroughSystem(opts?: {
   connectorId?: string;
   userId?: string;
   orgId?: string;
 }): Promise<SocialMediaConnectorStatusResult> {
-  const deps = getDeps();
-  const connectorId = await deps.resolveConnectorId({
-    explicitConnectorId: opts?.connectorId,
-    userId: opts?.userId,
-    orgId: opts?.orgId,
-  });
-  const connector = getProvider(connectorId);
+  const connector = resolveConnector(opts?.connectorId);
   return connector.getStatus(toProviderCallContext(opts));
 }
