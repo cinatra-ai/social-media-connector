@@ -82,6 +82,16 @@ export function register(ctx: ExtensionHostContext): void {
     // Written as a named property, not a spread: the host's authz inventory
     // reads a registration's object literal and refuses a spread in it.
     outward: SOCIAL_MEDIA_PUBLISH_OUTWARD.outward,
+    // The five tool markings of the MCP standard. Each call writes a new post
+    // to an outside network: not read-only, nothing existing is changed or
+    // removed, a repeated call posts again, and the system reached is open.
+    annotations: {
+      title: "Publish a social media post",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+    },
     handler: async (rawInput) => {
       const input = socialMediaPublishInputSchema.parse(rawInput);
       const actor = await ctx.authSession.getActor();
