@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { z } from "zod";
 
-// `mcp/module.ts`, `register.ts` and the facade import `server-only`, which
-// throws outside a Next bundle.
+// `register.ts` and the facade import `server-only`, which throws outside a
+// Next bundle.
 vi.mock("server-only", () => ({}));
 // The facade is not under test: registration only wires it.
 vi.mock("../facade", () => ({
@@ -11,7 +11,6 @@ vi.mock("../facade", () => ({
 }));
 
 import { publishSocialMediaPostThroughSystem } from "../facade";
-import { registerSocialMediaPrimitives } from "../mcp/module";
 import { register } from "../register";
 
 function ctxRegistration(): Record<string, unknown> {
@@ -29,22 +28,7 @@ function ctxRegistration(): Record<string, unknown> {
 // on its registration, so the host holds each call of it in an agent run for
 // the person's recorded decision. `social_media_publish` takes free text and
 // no stored item, so its declaration names no subject: it is exactly `{}`.
-// Both registration paths must carry it.
 describe("social_media_publish declares that it acts outward (cinatra#3745)", () => {
-  it("the host-static module registers social_media_publish with outward: {}", () => {
-    const configs = new Map<string, Record<string, unknown>>();
-    registerSocialMediaPrimitives({
-      registerTool(name: string, config: Record<string, unknown>) {
-        configs.set(name, config);
-      },
-    });
-
-    expect([...configs.keys()]).toEqual(["social_media_publish"]);
-    const config = configs.get("social_media_publish")!;
-    expect("outward" in config).toBe(true);
-    expect(config.outward).toEqual({});
-  });
-
   it("register(ctx) registers social_media_publish with outward: {}", () => {
     const tools: Array<Record<string, unknown>> = [];
     const ctx = {
@@ -77,6 +61,13 @@ describe("register(ctx) registers social_media_publish as one plain tool object 
   // name and description, the same input schema, the spread constant, and the
   // registered handler.
   const SPREAD_CONSTANT = { outward: {} };
+  const annotations = {
+    title: "Publish a social media post",
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
+  };
   const description =
     "Publish a single social-media post via the social-media provider chosen for " +
     "this instance (or an explicit connectorId override). Provider-agnostic wrapper " +
@@ -96,11 +87,19 @@ describe("register(ctx) registers social_media_publish as one plain tool object 
       description,
       inputSchema,
       ...SPREAD_CONSTANT,
+      annotations,
       handler: registered.handler,
     };
 
     expect(Reflect.ownKeys(registered)).toEqual(Reflect.ownKeys(before));
-    expect(Reflect.ownKeys(registered)).toEqual(["name", "description", "inputSchema", "outward", "handler"]);
+    expect(Reflect.ownKeys(registered)).toEqual([
+      "name",
+      "description",
+      "inputSchema",
+      "outward",
+      "annotations",
+      "handler",
+    ]);
     expect(registered.name).toBe(before.name);
     expect(registered.description).toBe(before.description);
     expect(z.toJSONSchema(registered.inputSchema as z.ZodType)).toEqual(z.toJSONSchema(inputSchema));
@@ -128,5 +127,19 @@ describe("register(ctx) registers social_media_publish as one plain tool object 
       { accountId: "a-1", destinationType: "member", destinationId: "d-1", content: "hello" },
       { connectorId: "linkedin", userId: "u-1", orgId: "o-1" },
     );
+  });
+});
+
+// The five tool markings of the MCP standard. The values are pinned here, so a
+// changed marking shows up.
+describe("social_media_publish declares the five tool markings", () => {
+  it("is a write that only adds, is not idempotent and reaches an outside network", () => {
+    expect(ctxRegistration().annotations).toStrictEqual({
+      title: "Publish a social media post",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+    });
   });
 });
