@@ -12,6 +12,7 @@ import "server-only";
 
 import { z } from "zod";
 import { publishSocialMediaPostThroughSystem } from "../facade";
+import { SOCIAL_MEDIA_PUBLISH_ANNOTATIONS } from "../tool-markings";
 
 // Structural tool-server type — the narrow `registerTool` surface this module
 // uses. Kept STRUCTURAL (not imported from `@cinatra-ai/mcp-server`) so the
@@ -63,6 +64,7 @@ export function registerSocialMediaPrimitives(
         "with any provider the operator installs.",
       inputSchema: socialMediaPublishInputSchema,
       ...SOCIAL_MEDIA_PUBLISH_OUTWARD,
+      annotations: SOCIAL_MEDIA_PUBLISH_ANNOTATIONS,
     },
     async (rawInput: unknown) => {
       const input = socialMediaPublishInputSchema.parse(rawInput);

@@ -77,6 +77,13 @@ describe("register(ctx) registers social_media_publish as one plain tool object 
   // name and description, the same input schema, the spread constant, and the
   // registered handler.
   const SPREAD_CONSTANT = { outward: {} };
+  const annotations = {
+    title: "Publish a social media post",
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
+  };
   const description =
     "Publish a single social-media post via the social-media provider chosen for " +
     "this instance (or an explicit connectorId override). Provider-agnostic wrapper " +
@@ -96,11 +103,19 @@ describe("register(ctx) registers social_media_publish as one plain tool object 
       description,
       inputSchema,
       ...SPREAD_CONSTANT,
+      annotations,
       handler: registered.handler,
     };
 
     expect(Reflect.ownKeys(registered)).toEqual(Reflect.ownKeys(before));
-    expect(Reflect.ownKeys(registered)).toEqual(["name", "description", "inputSchema", "outward", "handler"]);
+    expect(Reflect.ownKeys(registered)).toEqual([
+      "name",
+      "description",
+      "inputSchema",
+      "outward",
+      "annotations",
+      "handler",
+    ]);
     expect(registered.name).toBe(before.name);
     expect(registered.description).toBe(before.description);
     expect(z.toJSONSchema(registered.inputSchema as z.ZodType)).toEqual(z.toJSONSchema(inputSchema));
@@ -128,5 +143,42 @@ describe("register(ctx) registers social_media_publish as one plain tool object 
       { accountId: "a-1", destinationType: "member", destinationId: "d-1", content: "hello" },
       { connectorId: "linkedin", userId: "u-1", orgId: "o-1" },
     );
+  });
+});
+
+// The five tool markings of the MCP standard. The values are pinned here, so a
+// changed marking shows up.
+describe("social_media_publish declares the five tool markings", () => {
+  function moduleRegistration(): Record<string, unknown> {
+    const registerTool = vi.fn();
+    registerSocialMediaPrimitives({ registerTool });
+    expect(registerTool).toHaveBeenCalledTimes(1);
+    const [name, config] = registerTool.mock.calls[0];
+    expect(name).toBe("social_media_publish");
+    return config;
+  }
+
+  it("is a write that only adds, is not idempotent and reaches an outside network", () => {
+    expect(ctxRegistration().annotations).toStrictEqual({
+      title: "Publish a social media post",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+    });
+  });
+
+  it("declares the five markings on the host-static module", () => {
+    expect(moduleRegistration().annotations).toStrictEqual({
+      title: "Publish a social media post",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+    });
+  });
+
+  it("declares equal markings on both registrations", () => {
+    expect(moduleRegistration().annotations).toStrictEqual(ctxRegistration().annotations);
   });
 });
