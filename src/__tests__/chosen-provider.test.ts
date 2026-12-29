@@ -72,7 +72,7 @@ function activate(state: {
   answer?: unknown;
 }) {
   const tools: { name: string; handler: (input: unknown) => Promise<unknown> }[] = [];
-  const registered = new Map<string, { publishPost: (post: unknown, opts: unknown) => Promise<unknown> }>();
+  const registered: string[] = [];
   const resolveChosenProvider = vi.fn((_capability: string) => {
     if (state.answer) return state.answer;
     if (state.providers.length === 0) return { kind: "none" };
@@ -86,20 +86,26 @@ function activate(state: {
   register({
     capabilities: {
       resolveProviders: (capability: string) => (capability === "social-post" ? state.providers : []),
-      registerProvider: (capability: string, entry: { impl: never }) => {
-        registered.set(capability, entry.impl);
-      },
+      registerProvider: (capability: string) => registered.push(capability),
       ...(state.older ? {} : { resolveChosenProvider }),
     },
     mcp: { registerTool: (tool: (typeof tools)[number]) => tools.push(tool) },
     authSession: { getActor: async () => ({ userId: "u-1", organizationId: "o-1" }) },
   } as never);
-  return { tool: tools[0], system: registered.get("social-media-system")!, resolveChosenProvider };
+  return { tool: tools[0], registered, resolveChosenProvider };
 }
 
 beforeEach(() => {
   used = [];
   socialMediaConnectorRegistry._clearForTests();
+});
+
+describe("the connector publishes through its tool only", () => {
+  it("it registers its publish tool and gives the host no publish service of its own", () => {
+    const { tool, registered } = activate({ providers: [provider(ONE)] });
+    expect(tool.name).toBe("social_media_publish");
+    expect(registered).toEqual([]);
+  });
 });
 
 describe("a call that names no connector uses the provider the host has chosen", () => {
@@ -111,12 +117,11 @@ describe("a call that names no connector uses the provider the host has chosen",
   });
 
   it("several with an assignment: the assigned one is used on every road, not the first registered", async () => {
-    const { tool, system } = activate({ providers: [provider(ONE), provider(TWO)], assigned: TWO });
+    const { tool } = activate({ providers: [provider(ONE), provider(TWO)], assigned: TWO });
     await publishSocialMediaPostThroughSystem(post);
     await getSocialMediaConnectorStatusThroughSystem();
     await tool.handler(post);
-    await system.publishPost(post, { userId: "u-1" });
-    expect(used).toEqual([`publish:${TWO}`, `status:${TWO}`, `publish:${TWO}`, `publish:${TWO}`]);
+    expect(used).toEqual([`publish:${TWO}`, `status:${TWO}`, `publish:${TWO}`]);
   });
 
   it("two packages that share a connector id: the assigned package is used", async () => {
@@ -135,11 +140,10 @@ describe("a call that names no connector uses the provider the host has chosen",
   });
 
   it("several without an assignment: a clear error on every road, and nothing is published", async () => {
-    const { tool, system } = activate({ providers: [provider(ONE), provider(TWO)] });
+    const { tool } = activate({ providers: [provider(ONE), provider(TWO)] });
     await expect(publishSocialMediaPostThroughSystem(post)).rejects.toThrow(AMBIGUOUS);
     await expect(getSocialMediaConnectorStatusThroughSystem()).rejects.toThrow(AMBIGUOUS);
     await expect(tool.handler(post)).rejects.toThrow(AMBIGUOUS);
-    await expect(system.publishPost(post, { userId: "u-1" })).rejects.toThrow(AMBIGUOUS);
     expect(used).toEqual([]);
   });
 
